@@ -92,7 +92,7 @@ func probeOneStreamBase(ctx context.Context, client *http.Client, probeURL strin
 	if err != nil {
 		return false
 	}
-	req.Header.Set("User-Agent", "Emby-In-One-Liveness/1.0")
+	req.Header.Set("User-Agent", "EmbyGate-Liveness/1.0")
 	resp, err := client.Do(req) // CodeQL: intentional liveness probe to admin-configured stream base
 	if err != nil {
 		return false

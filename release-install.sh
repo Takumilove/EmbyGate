@@ -2,20 +2,14 @@
 set -e
 
 # ╔════════════════════════════════════════════════════╗
-# ║       Emby In One Next (Go) Release 一键安装脚本    ║
-# ║       https://github.com/Takumilove/Emby-In-One-Next ║
+# ║       EmbyGate (Go) Release 一键安装脚本            ║
+# ║       https://github.com/Takumilove/EmbyGate       ║
 # ╚════════════════════════════════════════════════════╝
 
-GITHUB_REPO="Takumilove/Emby-In-One-Next"
-PROJECT_DIR="/opt/emby-in-one-next"
-SERVICE_NAME="emby-in-one-next"
+GITHUB_REPO="Takumilove/EmbyGate"
+PROJECT_DIR="/opt/embygate"
+SERVICE_NAME="embygate"
 DEFAULT_PORT=8096
-
-# 平滑迁移：若存在旧版 /opt/emby-in-one 且尚未创建新目录，自动复制已有配置与数据
-if [[ ! -d "${PROJECT_DIR}" && -d "/opt/emby-in-one" ]]; then
-  echo -e "\033[0;32m[信息]\033[0m 检测到旧版目录 /opt/emby-in-one，正在平滑迁移至 ${PROJECT_DIR}..."
-  cp -r /opt/emby-in-one "${PROJECT_DIR}"
-fi
 
 # ── 颜色 ──
 RED='\033[0;31m'
@@ -38,6 +32,77 @@ fi
 if [[ "$EUID" -ne 0 ]]; then
   error "请使用 root 权限运行此脚本 (sudo bash release-install.sh)"
 fi
+
+# ── 平滑迁移旧版部署（Emby-In-One-Next / Emby-In-One -> EmbyGate）──
+stop_legacy_workloads() {
+  for old_svc in emby-in-one-next emby-in-one; do
+    if command -v systemctl &>/dev/null; then
+      if systemctl is-active --quiet "$old_svc" 2>/dev/null || systemctl is-enabled --quiet "$old_svc" 2>/dev/null; then
+        info "检测到旧版服务 ${old_svc}，正在停止并禁用..."
+        systemctl stop "$old_svc" 2>/dev/null || true
+        systemctl disable "$old_svc" 2>/dev/null || true
+      fi
+      if [[ -f "/etc/systemd/system/${old_svc}.service" ]]; then
+        rm -f "/etc/systemd/system/${old_svc}.service"
+        systemctl daemon-reload 2>/dev/null || true
+      fi
+    fi
+  done
+  for old_c in emby-in-one-next emby-in-one; do
+    if command -v docker &>/dev/null && docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$old_c"; then
+      info "检测到旧版容器 ${old_c} 正在运行，正在停止..."
+      docker stop "$old_c" 2>/dev/null || true
+    fi
+  done
+}
+
+migrate_legacy_data_files() {
+  local data_dir="${PROJECT_DIR}/data"
+  if [[ -d "${data_dir}" ]]; then
+    if [[ ! -e "${data_dir}/embygate.db" && -e "${data_dir}/mappings.db" ]]; then
+      info "迁移旧版数据库: mappings.db -> embygate.db"
+      mv -f "${data_dir}/mappings.db" "${data_dir}/embygate.db"
+      for suffix in -wal -shm; do
+        if [[ -e "${data_dir}/mappings.db${suffix}" && ! -e "${data_dir}/embygate.db${suffix}" ]]; then
+          mv -f "${data_dir}/mappings.db${suffix}" "${data_dir}/embygate.db${suffix}"
+        fi
+      done
+    fi
+    if [[ ! -e "${data_dir}/embygate.log" ]]; then
+      for old_log in emby-in-one-next.log emby-in-one.log; do
+        if [[ -e "${data_dir}/${old_log}" ]]; then
+          info "迁移旧版日志: ${old_log} -> embygate.log"
+          mv -f "${data_dir}/${old_log}" "${data_dir}/embygate.log"
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            if [[ -e "${data_dir}/${old_log}.${i}" && ! -e "${data_dir}/embygate.log.${i}" ]]; then
+              mv -f "${data_dir}/${old_log}.${i}" "${data_dir}/embygate.log.${i}"
+            fi
+          done
+          break
+        fi
+      done
+    fi
+  fi
+  if [[ -f "${PROJECT_DIR}/config/config.yaml" ]]; then
+    sed -i -E 's/^([[:space:]]*name:[[:space:]]*)["'\'']?(Emby-In-One-Next|Emby-[Ii]n-One)["'\'']?[[:space:]]*$/\1"EmbyGate"/' "${PROJECT_DIR}/config/config.yaml" 2>/dev/null || true
+  fi
+  rm -f "${PROJECT_DIR}/emby-in-one-next" "${PROJECT_DIR}/emby-in-one-next.bak" \
+    "${PROJECT_DIR}/emby-in-one" "${PROJECT_DIR}/emby-in-one.bak" \
+    "${PROJECT_DIR}/emby-in-one-next-cli.sh" "${PROJECT_DIR}/emby-in-one-cli.sh" 2>/dev/null || true
+  rm -f /usr/local/bin/emby-in-one-next /usr/local/bin/emby-in-one 2>/dev/null || true
+}
+
+stop_legacy_workloads
+if [[ ! -d "${PROJECT_DIR}" ]]; then
+  for legacy_dir in /opt/emby-in-one-next /opt/emby-in-one; do
+    if [[ -d "${legacy_dir}" ]]; then
+      info "检测到旧版目录 ${legacy_dir}，正在平滑迁移至 ${PROJECT_DIR}..."
+      cp -a "${legacy_dir}" "${PROJECT_DIR}"
+      break
+    fi
+  done
+fi
+migrate_legacy_data_files
 
 # ── 检测架构 ──
 detect_arch() {
@@ -86,8 +151,8 @@ version_lte() {
 
 # ── 校验和验证 ──
 # 发布流程必须为每个产物生成同名的 .sha256 文件，例如:
-#   sha256sum Emby-In-One-Next-linux-amd64-v1.0.0 > Emby-In-One-Next-linux-amd64-v1.0.0.sha256
-#   sha256sum admin.html admin.js emby-in-one-next-cli.sh > <各自同名>.sha256
+#   sha256sum EmbyGate-linux-amd64-v1.0.9 > EmbyGate-linux-amd64-v1.0.9.sha256
+#   sha256sum admin.html admin.js embygate-cli.sh > <各自同名>.sha256
 verify_sha256() {
   local file="$1" url="$2"
   # V1.4.3 及更早的 Release 未附带 .sha256 产物，无从校验；默认跳过保证一键安装可用
@@ -167,16 +232,16 @@ if [[ "$FILE_VERSION" =~ ^V(.*) ]]; then
 fi
 
 # 根据 build 目录里的命名规范构建二进制文件名
-BINARY_NAME="Emby-In-One-Next-linux-${ARCH}-${FILE_VERSION}"
+BINARY_NAME="EmbyGate-linux-${ARCH}-${FILE_VERSION}"
 DOWNLOAD_URL="https://github.com/${GITHUB_REPO}/releases/download/${RELEASE_TAG}/${BINARY_NAME}"
 
 # ── 校验和设置 ──
-# Emby-In-One-Next 自 V1.0.0 起均随 Release 发布对应的 .sha256 校验产物
+# Release 均随包发布对应的 .sha256 校验产物
 SKIP_SHA256=${SKIP_SHA256:-false}
 
 # ── 升级检测 ──
 # 目录已存在即视为已有安装: Docker 部署（或上次安装失败残留）的目录里没有
-# emby-in-one-next 二进制，只按二进制判断会把它们误判为全新安装，
+# embygate 二进制，只按二进制判断会把它们误判为全新安装，
 # 回滚时整目录删除，用户的 config/data 一并丢失。
 IS_UPGRADE=false
 _DIR_PREEXISTED=false
@@ -200,14 +265,14 @@ cleanup() {
     return
   fi
   warn "安装失败，正在回滚..."
-  rm -f /tmp/emby-in-one-install-$$* 2>/dev/null || true
+  rm -f /tmp/embygate-install-$$* 2>/dev/null || true
   if [[ "$IS_UPGRADE" == true ]]; then
     # 已有安装: 只恢复本次动过的文件，绝不删除 config/data/log
-    if [[ -f "${PROJECT_DIR}/emby-in-one-next.bak" ]]; then
-      mv -f "${PROJECT_DIR}/emby-in-one-next.bak" "${PROJECT_DIR}/emby-in-one-next"
+    if [[ -f "${PROJECT_DIR}/embygate.bak" ]]; then
+      mv -f "${PROJECT_DIR}/embygate.bak" "${PROJECT_DIR}/embygate"
       info "已恢复旧版本二进制"
     elif [[ "$_BINARY_INSTALLED" == true ]]; then
-      rm -f "${PROJECT_DIR}/emby-in-one-next"
+      rm -f "${PROJECT_DIR}/embygate"
       info "已移除本次写入的二进制"
     fi
   else
@@ -249,7 +314,7 @@ trap cleanup EXIT
 # ── 开始安装 ──
 echo ""
 echo -e "${BOLD}${CYAN}╔════════════════════════════════════════════════════╗${NC}"
-echo -e "${BOLD}${CYAN}║        Emby In One (Release) 安装程序  ${VERSION_TAG}    ║${NC}"
+echo -e "${BOLD}${CYAN}║           EmbyGate (Release) 安装程序  ${VERSION_TAG}       ║${NC}"
 echo -e "${BOLD}${CYAN}╚════════════════════════════════════════════════════╝${NC}"
 echo ""
 
@@ -260,7 +325,7 @@ mkdir -p "${PROJECT_DIR}"/{config,data,log}
 
 # ── 下载二进制（下载后校验 sha256） ──
 info "正在下载 ${BINARY_NAME}..."
-TMP_FILE="/tmp/emby-in-one-install-$$"
+TMP_FILE="/tmp/embygate-install-$$"
 if ! download_verified "${DOWNLOAD_URL}" "${TMP_FILE}" --progress-bar; then
   error "下载失败！\n  请检查版本 ${VERSION_TAG} 和架构 ${ARCH} 是否存在该 release。\n  下载地址: ${DOWNLOAD_URL}"
 fi
@@ -273,27 +338,19 @@ if [[ "$IS_UPGRADE" == true ]]; then
     systemctl stop "${SERVICE_NAME}"
     _SERVICE_WAS_RUNNING=true
   fi
-  # 若旧版服务 emby-in-one 仍在运行，一并停止并禁用，避免 8096 端口冲突
-  if systemctl is-active --quiet "emby-in-one" 2>/dev/null; then
-    info "检测到旧版服务 emby-in-one 正在运行，正在停止并禁用..."
-    systemctl stop emby-in-one 2>/dev/null || true
-    systemctl disable emby-in-one 2>/dev/null || true
-  fi
+  stop_legacy_workloads
   # 已有安装目录里可能没有二进制（例如原先是 Docker 部署）
-  if [[ -f "${PROJECT_DIR}/emby-in-one-next" ]]; then
-    cp "${PROJECT_DIR}/emby-in-one-next" "${PROJECT_DIR}/emby-in-one-next.bak"
+  if [[ -f "${PROJECT_DIR}/embygate" ]]; then
+    cp "${PROJECT_DIR}/embygate" "${PROJECT_DIR}/embygate.bak"
     info "已备份旧版可执行文件"
-  elif [[ -f "${PROJECT_DIR}/emby-in-one" ]]; then
-    cp "${PROJECT_DIR}/emby-in-one" "${PROJECT_DIR}/emby-in-one-next.bak"
-    info "已备份旧版可执行文件为 emby-in-one-next.bak"
   fi
 fi
 
 # ── 安装二进制 ──
-mv "${TMP_FILE}" "${PROJECT_DIR}/emby-in-one-next"
-chmod +x "${PROJECT_DIR}/emby-in-one-next"
+mv "${TMP_FILE}" "${PROJECT_DIR}/embygate"
+chmod +x "${PROJECT_DIR}/embygate"
 _BINARY_INSTALLED=true
-info "二进制文件已成功安装到 ${PROJECT_DIR}/emby-in-one-next"
+info "二进制文件已成功安装到 ${PROJECT_DIR}/embygate"
 
 # ── 生成默认配置（仅首次安装） ──
 if [[ ! -f "${PROJECT_DIR}/config/config.yaml" ]]; then
@@ -301,7 +358,7 @@ if [[ ! -f "${PROJECT_DIR}/config/config.yaml" ]]; then
   cat > "${PROJECT_DIR}/config/config.yaml" << EOF
 server:
   port: ${DEFAULT_PORT}
-  name: "Emby-In-One-Next"
+  name: "EmbyGate"
 
 admin:
   username: "admin"
@@ -344,24 +401,23 @@ done
 
 # ── 安装 SSH 管理脚本 ──
 install_cli_script() {
-  chmod +x "${PROJECT_DIR}/emby-in-one-next-cli.sh"
-  cp -f "${PROJECT_DIR}/emby-in-one-next-cli.sh" /usr/local/bin/emby-in-one-next
-  chmod +x /usr/local/bin/emby-in-one-next
-  # 建立兼容快捷方式，老命令 emby-in-one 同样可用
-  ln -sf /usr/local/bin/emby-in-one-next /usr/local/bin/emby-in-one
+  chmod +x "${PROJECT_DIR}/embygate-cli.sh"
+  cp -f "${PROJECT_DIR}/embygate-cli.sh" /usr/local/bin/embygate
+  chmod +x /usr/local/bin/embygate
+  rm -f /usr/local/bin/emby-in-one-next /usr/local/bin/emby-in-one 2>/dev/null || true
 }
 
-CLI_URL="https://github.com/${GITHUB_REPO}/releases/download/${RELEASE_TAG}/emby-in-one-next-cli.sh"
-if download_verified "${CLI_URL}" "${PROJECT_DIR}/emby-in-one-next-cli.sh" -s; then
+CLI_URL="https://github.com/${GITHUB_REPO}/releases/download/${RELEASE_TAG}/embygate-cli.sh"
+if download_verified "${CLI_URL}" "${PROJECT_DIR}/embygate-cli.sh" -s; then
   install_cli_script
-  info "SSH 管理菜单已安装 (输入 'emby-in-one-next' 或 'emby-in-one' 即可呼出)"
+  info "SSH 管理菜单已安装 (输入 'embygate' 即可呼出)"
 else
   # 同样不做无校验的 main 分支回退（该脚本之后会以 root 身份被执行）。
   # download_verified 失败不会破坏磁盘上已有的副本；升级场景下保留旧版并继续安装，
   # 全新安装则留待手动补充。
-  if [[ -f "${PROJECT_DIR}/emby-in-one-next-cli.sh" ]]; then
+  if [[ -f "${PROJECT_DIR}/embygate-cli.sh" ]]; then
     install_cli_script
-    warn "未在 Release ${RELEASE_TAG} 中找到 emby-in-one-next-cli.sh，保留磁盘上已有的副本"
+    warn "未在 Release ${RELEASE_TAG} 中找到 embygate-cli.sh，保留磁盘上已有的副本"
   else
     warn "SSH 管理脚本拉取失败。之后可手动补充。"
   fi
@@ -375,7 +431,7 @@ if [[ -f "$0" ]]; then
 fi
 
 # ── 创建专用运行用户（服务不以 root 运行） ──
-SERVICE_USER="eio"
+SERVICE_USER="embygate"
 if ! getent group "${SERVICE_USER}" &>/dev/null && command -v groupadd &>/dev/null; then
   groupadd -r "${SERVICE_USER}" 2>/dev/null || true
 fi
@@ -416,7 +472,7 @@ if command -v systemctl &>/dev/null; then
   fi
   cat > /etc/systemd/system/${SERVICE_NAME}.service << EOF
 [Unit]
-Description=Emby In One Next Aggregator
+Description=EmbyGate Aggregation Gateway
 After=network-online.target
 Wants=network-online.target
 
@@ -424,7 +480,7 @@ Wants=network-online.target
 Type=simple
 User=${SERVICE_USER}
 WorkingDirectory=${PROJECT_DIR}
-ExecStart=${PROJECT_DIR}/emby-in-one-next
+ExecStart=${PROJECT_DIR}/embygate
 Restart=on-failure
 RestartSec=5
 LimitNOFILE=65536
@@ -458,10 +514,10 @@ else
   cd "${PROJECT_DIR}"
   # 非 systemd 环境同样尽量降权运行
   if command -v runuser &>/dev/null; then
-    nohup runuser -u "${SERVICE_USER}" -- ./emby-in-one-next > "${PROJECT_DIR}/log/stdout.log" 2>&1 &
+    nohup runuser -u "${SERVICE_USER}" -- ./embygate > "${PROJECT_DIR}/log/stdout.log" 2>&1 &
     info "服务已在后台以 ${SERVICE_USER} 身份启动 (PID: $!)"
   else
-    nohup ./emby-in-one-next > "${PROJECT_DIR}/log/stdout.log" 2>&1 &
+    nohup ./embygate > "${PROJECT_DIR}/log/stdout.log" 2>&1 &
     warn "未找到 runuser，服务以 root 身份在后台启动"
     info "服务已在后台启动 (PID: $!)"
   fi
@@ -517,7 +573,7 @@ fi
 
 echo ""
 echo -e "  ${DIM}------------------- 日常用法备忘 -------------------${NC}"
-echo -e "  ${DIM}1. 呼出管理菜单并重置密码: ${BOLD}emby-in-one-next${NC} (或 emby-in-one)"
+echo -e "  ${DIM}1. 呼出管理菜单并重置密码: ${BOLD}embygate${NC}"
 echo -e "  ${DIM}2. 查看引擎实时运行情况:   journalctl -u ${SERVICE_NAME} -f${NC}"
 echo -e "  ${DIM}3. 重启/启停聚合代理服务:  systemctl {start|stop|restart} ${SERVICE_NAME}${NC}"
 echo ""

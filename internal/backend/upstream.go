@@ -38,11 +38,11 @@ var sharedTransport = &http.Transport{
 }
 
 var embyClientHeaders = map[string]string{
-	"User-Agent":            "Emby Aggregator/1.0",
-	"X-Emby-Client":         "Emby Aggregator",
+	"User-Agent":            "EmbyGate/1.0",
+	"X-Emby-Client":         "EmbyGate",
 	"X-Emby-Client-Version": "1.0.0",
-	"X-Emby-Device-Name":    "EmbyInOne",
-	"X-Emby-Device-Id":      "emby-in-one-proxy",
+	"X-Emby-Device-Name":    "EmbyGate",
+	"X-Emby-Device-Id":      "embygate-proxy",
 	"Accept":                "application/json",
 }
 

@@ -3,7 +3,7 @@ package backend
 import (
 	"errors"
 
-	"emby-in-one-next/internal/sqlite"
+	"embygate/internal/sqlite"
 )
 
 // sqliteDB / sqliteStmt 作为包内薄代理转发给独立的 internal/sqlite CGO 包，

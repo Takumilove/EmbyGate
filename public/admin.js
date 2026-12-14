@@ -325,7 +325,7 @@ createApp({
       const blob = await res.blob();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'emby-in-one.log';
+      a.download = 'embygate.log';
       a.click();
       URL.revokeObjectURL(a.href);
     },

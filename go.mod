@@ -1,3 +1,3 @@
-module emby-in-one-next
+module embygate
 
 go 1.23

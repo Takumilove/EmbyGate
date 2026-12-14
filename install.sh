@@ -5,18 +5,12 @@ set -e
 set -o pipefail
 
 # ╔════════════════════════════════════════════════════╗
-# ║       Emby In One Next 一键安装脚本                 ║
+# ║       EmbyGate 一键安装脚本                         ║
 # ╚════════════════════════════════════════════════════╝
 
-PROJECT_DIR="/opt/emby-in-one-next"
+PROJECT_DIR="/opt/embygate"
 # 远程安装时使用的 tarball 地址
-REPO_URL="https://github.com/Takumilove/Emby-In-One-Next/archive/refs/heads/main.tar.gz"
-
-# 平滑迁移：若存在旧版 /opt/emby-in-one 且尚未创建新目录，自动复制已有配置与数据
-if [[ ! -d "${PROJECT_DIR}" && -d "/opt/emby-in-one" ]]; then
-  echo -e "\033[0;32m[信息]\033[0m 检测到旧版目录 /opt/emby-in-one，正在平滑迁移至 ${PROJECT_DIR}..."
-  cp -r /opt/emby-in-one "${PROJECT_DIR}"
-fi
+REPO_URL="https://github.com/Takumilove/EmbyGate/archive/refs/heads/main.tar.gz"
 
 # ── 颜色 ──
 RED='\033[0;31m'
@@ -82,6 +76,77 @@ if [[ "$EUID" -ne 0 ]]; then
 fi
 
 info "检测到 Linux 系统，开始安装..."
+
+# ── 1.5 平滑迁移旧版部署（Emby-In-One-Next / Emby-In-One -> EmbyGate）──
+stop_legacy_workloads() {
+  for old_svc in emby-in-one-next emby-in-one; do
+    if command -v systemctl &>/dev/null; then
+      if systemctl is-active --quiet "$old_svc" 2>/dev/null || systemctl is-enabled --quiet "$old_svc" 2>/dev/null; then
+        info "检测到宿主机旧版服务 ${old_svc}，正在停止并禁用..."
+        systemctl stop "$old_svc" 2>/dev/null || true
+        systemctl disable "$old_svc" 2>/dev/null || true
+      fi
+      if [[ -f "/etc/systemd/system/${old_svc}.service" ]]; then
+        rm -f "/etc/systemd/system/${old_svc}.service"
+        systemctl daemon-reload 2>/dev/null || true
+      fi
+    fi
+  done
+  for old_c in emby-in-one-next emby-in-one; do
+    if command -v docker &>/dev/null && docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$old_c"; then
+      info "检测到旧版容器 ${old_c} 正在运行，正在停止..."
+      docker stop "$old_c" 2>/dev/null || true
+    fi
+  done
+}
+
+migrate_legacy_data_files() {
+  local data_dir="${PROJECT_DIR}/data"
+  if [[ -d "${data_dir}" ]]; then
+    if [[ ! -e "${data_dir}/embygate.db" && -e "${data_dir}/mappings.db" ]]; then
+      info "迁移旧版数据库: mappings.db -> embygate.db"
+      mv -f "${data_dir}/mappings.db" "${data_dir}/embygate.db"
+      for suffix in -wal -shm; do
+        if [[ -e "${data_dir}/mappings.db${suffix}" && ! -e "${data_dir}/embygate.db${suffix}" ]]; then
+          mv -f "${data_dir}/mappings.db${suffix}" "${data_dir}/embygate.db${suffix}"
+        fi
+      done
+    fi
+    if [[ ! -e "${data_dir}/embygate.log" ]]; then
+      for old_log in emby-in-one-next.log emby-in-one.log; do
+        if [[ -e "${data_dir}/${old_log}" ]]; then
+          info "迁移旧版日志: ${old_log} -> embygate.log"
+          mv -f "${data_dir}/${old_log}" "${data_dir}/embygate.log"
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            if [[ -e "${data_dir}/${old_log}.${i}" && ! -e "${data_dir}/embygate.log.${i}" ]]; then
+              mv -f "${data_dir}/${old_log}.${i}" "${data_dir}/embygate.log.${i}"
+            fi
+          done
+          break
+        fi
+      done
+    fi
+  fi
+  if [[ -f "${PROJECT_DIR}/config/config.yaml" ]]; then
+    sed -i -E 's/^([[:space:]]*name:[[:space:]]*)["'\'']?(Emby-In-One-Next|Emby-[Ii]n-One)["'\'']?[[:space:]]*$/\1"EmbyGate"/' "${PROJECT_DIR}/config/config.yaml" 2>/dev/null || true
+  fi
+  rm -f "${PROJECT_DIR}/emby-in-one-next" "${PROJECT_DIR}/emby-in-one-next.bak" \
+    "${PROJECT_DIR}/emby-in-one" "${PROJECT_DIR}/emby-in-one.bak" \
+    "${PROJECT_DIR}/emby-in-one-next-cli.sh" "${PROJECT_DIR}/emby-in-one-cli.sh" 2>/dev/null || true
+  rm -f /usr/local/bin/emby-in-one-next /usr/local/bin/emby-in-one 2>/dev/null || true
+}
+
+stop_legacy_workloads
+if [[ ! -d "${PROJECT_DIR}" ]]; then
+  for legacy_dir in /opt/emby-in-one-next /opt/emby-in-one; do
+    if [[ -d "${legacy_dir}" ]]; then
+      info "检测到旧版目录 ${legacy_dir}，正在平滑迁移至 ${PROJECT_DIR}..."
+      cp -a "${legacy_dir}" "${PROJECT_DIR}"
+      break
+    fi
+  done
+fi
+migrate_legacy_data_files
 
 # ── 2. 检测并安装 Docker ──
 _install_docker_aliyun() {
@@ -200,33 +265,33 @@ COPY third_party ./third_party
 COPY cmd ./cmd
 COPY internal ./internal
 COPY public ./public
-RUN CGO_ENABLED=1 go build -ldflags="-s -w -X main.Version=${VERSION}" -o /out/emby-in-one-next ./cmd/emby-in-one-next
+RUN CGO_ENABLED=1 go build -ldflags="-s -w -X main.Version=${VERSION}" -o /out/embygate ./cmd/embygate
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata wget && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 RUN mkdir -p /app/config /app/data /app/public
 COPY public ./public
-COPY --from=builder /out/emby-in-one-next ./emby-in-one-next
+COPY --from=builder /out/embygate ./embygate
 # 非 root 运行 (uid 1000，与 docker-compose.yml 的 user 一致)
-RUN useradd -r -u 1000 -U -s /usr/sbin/nologin eio && chown -R eio:eio /app
-USER eio
+RUN useradd -r -u 1000 -U -s /usr/sbin/nologin embygate && chown -R embygate:embygate /app
+USER embygate
 EXPOSE 8096
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD wget -qO- http://127.0.0.1:8096/System/Info/Public || exit 1
-CMD ["./emby-in-one-next"]
+CMD ["./embygate"]
 EOF
 }
 
 write_runtime_compose() {
   cat > "${PROJECT_DIR}/docker-compose.yml" <<'EOF'
 services:
-  emby-in-one-next:
+  embygate:
     build:
       context: .
       args:
-        VERSION: v1.0.0
-    container_name: emby-in-one-next
+        VERSION: v1.0.9
+    container_name: embygate
     # 容器以 uid 1000 运行，挂载目录需先 chown 1000:1000（install.sh 已处理）
     user: "1000:1000"
     ports:
@@ -253,7 +318,7 @@ copy_distribution_layout() {
   done
 
   info "从 ${base} 复制 Go 独立发行目录文件..."
-  for item in cmd internal third_party public go.mod README.md README_EN.md Update.md emby-in-one-next-cli.sh emby-in-one-cli.sh .dockerignore LICENSE; do
+  for item in cmd internal third_party public go.mod README.md README_EN.md Update.md embygate-cli.sh .dockerignore LICENSE; do
     copy_item "${base}/${item}" "${PROJECT_DIR}/"
   done
   write_runtime_dockerfile
@@ -301,7 +366,7 @@ if [[ ! -f "${PROJECT_DIR}/config/config.yaml" ]]; then
   cat > "${PROJECT_DIR}/config/config.yaml" <<EOF
 server:
   port: 8096
-  name: "Emby-In-One-Next"
+  name: "EmbyGate"
 
 admin:
   username: "${ADMIN_USER}"
@@ -343,16 +408,7 @@ chown -R 1000:1000 "${PROJECT_DIR}/config" "${PROJECT_DIR}/data" 2>/dev/null || 
 }
 
 # ── 9. 启动容器 ──
-# 停止旧版可能占用的服务或容器，避免 8096 端口冲突
-if command -v systemctl &>/dev/null && systemctl is-active --quiet emby-in-one 2>/dev/null; then
-  info "检测到宿主机旧版服务 emby-in-one 正在运行，正在停止并禁用..."
-  systemctl stop emby-in-one 2>/dev/null || true
-  systemctl disable emby-in-one 2>/dev/null || true
-fi
-if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^emby-in-one$"; then
-  info "检测到旧版容器 emby-in-one 正在运行，正在停止..."
-  docker stop emby-in-one 2>/dev/null || true
-fi
+stop_legacy_workloads
 
 info "构建并启动容器..."
 cd "${PROJECT_DIR}"
@@ -362,7 +418,7 @@ _CONTAINERS_STARTED=true
 
 # 以非 root 运行时权限不对会让容器立刻退出，这里明确提示而不是假报成功
 sleep 2
-CONTAINER_STATE=$(docker inspect --format '{{.State.Status}}' emby-in-one-next 2>/dev/null || echo "")
+CONTAINER_STATE=$(docker inspect --format '{{.State.Status}}' embygate 2>/dev/null || echo "")
 if [[ "$CONTAINER_STATE" != "running" ]]; then
   warn "容器当前状态: ${CONTAINER_STATE:-未知}，请检查日志: docker compose -f ${PROJECT_DIR}/docker-compose.yml logs"
 fi
@@ -383,7 +439,7 @@ fi
 SERVER_IP=${SERVER_IP:-'<服务器IP>'}
 echo ""
 echo -e "${BOLD}╔══════════════════════════════════════════════════════╗${NC}"
-echo -e "${BOLD}║         ${GREEN}Emby In One Next 安装完成！${NC}${BOLD}                  ║${NC}"
+echo -e "${BOLD}║             ${GREEN}EmbyGate 安装完成！${NC}${BOLD}                      ║${NC}"
 echo -e "${BOLD}╠══════════════════════════════════════════════════════╣${NC}"
 echo -e "${BOLD}║${NC}                                                      ${BOLD}║${NC}"
 echo -e "${BOLD}║${NC}  管理员用户名: ${CYAN}${ADMIN_USER}${NC}"
@@ -395,7 +451,7 @@ echo -e "${BOLD}║${NC}                                                      ${
 echo -e "${BOLD}║${NC}  ${YELLOW}请妥善保管以上凭据！${NC}                                ${BOLD}║${NC}"
 echo -e "${BOLD}╚══════════════════════════════════════════════════════╝${NC}"
 if is_hashed_password "$ADMIN_PASS"; then
-  echo -e "${YELLOW}提示：当前配置中的管理员密码已加密存储，无法直接查看。如需重置，请使用 SSH 菜单 emby-in-one-next（或 emby-in-one）。${NC}"
+  echo -e "${YELLOW}提示：当前配置中的管理员密码已加密存储，无法直接查看。如需重置，请使用 SSH 菜单 embygate。${NC}"
 fi
 if [[ "$SERVER_IP" =~ ^(10\.|127\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.) ]]; then
   echo -e "${YELLOW}提示：检测到内网地址（NAT / 端口映射环境），请以实际公网地址访问。${NC}"
@@ -404,21 +460,17 @@ echo ""
 
 # ── 11. 安装 CLI 管理脚本 ──
 CLI_SRC=""
-if [[ -e "${SCRIPT_DIR}/emby-in-one-next-cli.sh" ]]; then
-  CLI_SRC="${SCRIPT_DIR}/emby-in-one-next-cli.sh"
-elif [[ -e "${PROJECT_DIR}/emby-in-one-next-cli.sh" ]]; then
-  CLI_SRC="${PROJECT_DIR}/emby-in-one-next-cli.sh"
-elif [[ -e "${SCRIPT_DIR}/emby-in-one-cli.sh" ]]; then
-  CLI_SRC="${SCRIPT_DIR}/emby-in-one-cli.sh"
-elif [[ -e "${PROJECT_DIR}/emby-in-one-cli.sh" ]]; then
-  CLI_SRC="${PROJECT_DIR}/emby-in-one-cli.sh"
+if [[ -e "${SCRIPT_DIR}/embygate-cli.sh" ]]; then
+  CLI_SRC="${SCRIPT_DIR}/embygate-cli.sh"
+elif [[ -e "${PROJECT_DIR}/embygate-cli.sh" ]]; then
+  CLI_SRC="${PROJECT_DIR}/embygate-cli.sh"
 fi
 
+rm -f /usr/local/bin/emby-in-one-next /usr/local/bin/emby-in-one 2>/dev/null || true
 if [[ -n "$CLI_SRC" ]]; then
-  cp -f "$CLI_SRC" /usr/local/bin/emby-in-one-next
-  chmod +x /usr/local/bin/emby-in-one-next
-  ln -sf /usr/local/bin/emby-in-one-next /usr/local/bin/emby-in-one
-  info "SSH 管理脚本已安装，输入 ${CYAN}emby-in-one-next${NC} 或 ${CYAN}emby-in-one${NC} 即可使用管理菜单"
+  cp -f "$CLI_SRC" /usr/local/bin/embygate
+  chmod +x /usr/local/bin/embygate
+  info "SSH 管理脚本已安装，输入 ${CYAN}embygate${NC} 即可使用管理菜单"
 fi
 
 info "安装完成！"

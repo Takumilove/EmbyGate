@@ -50,7 +50,7 @@ var (
 func dummyPasswordHash() string {
 	dummyHashOnce.Do(func() {
 		salt := make([]byte, 16)
-		derived, err := scryptKey([]byte("emby-in-one-timing-equalizer"), salt, passwordScryptN, 8, 1, 64)
+		derived, err := scryptKey([]byte("embygate-timing-equalizer"), salt, passwordScryptN, 8, 1, 64)
 		if err != nil {
 			return
 		}

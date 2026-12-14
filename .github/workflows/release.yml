@@ -2,12 +2,12 @@ name: Release
 
 # 推送大写 V 开头的版本 tag（如 V1.0.0）即触发完整发布：
 #   1. 六架构静态链接的 Linux 二进制（release-install.sh 的 detect_arch 全集）
-#   2. 面板与脚本资产（admin.html / admin.js / emby-in-one-next-cli.sh / release-install.sh）
-#   3. Docker 模式在线更新用的源码包 Emby-In-One-Next-docker-<v版本>.tar.gz
+#   2. 面板与脚本资产（admin.html / admin.js / embygate-cli.sh / release-install.sh）
+#   3. Docker 模式在线更新用的源码包 EmbyGate-docker-<v版本>.tar.gz
 #   4. 以上每个资产的 .sha256（安装/更新脚本强制走校验，缺文件则告警放行）
 #   5. 从 Update.md 提取对应版本的更新日志，创建 GitHub Release 并上传全部资产
 #
-# 命名约定（release-install.sh / emby-in-one-next-cli.sh 按此拼 URL，错了会 404）：
+# 命名约定（release-install.sh / embygate-cli.sh 按此拼 URL，错了会 404）：
 #   tag 与 Release 标题用大写 V（V1.0.0），资产文件名内的版本用小写 v（v1.0.0）。
 #
 # 预发布：tag 带后缀（V1.4.5-rc1 / V1.4.5-beta.1）自动发布为 Pre-release，
@@ -24,14 +24,13 @@ concurrency:
   group: release-${{ github.ref_name }}
   cancel-in-progress: false
 
-# 本工作流只在 GitHub 的 Takumilove/Emby-In-One-Next 上执行：
-# 仓库会镜像到 Gitea（MineNine/Emby-In-One），若 Gitea Actions 已启用，
-# 同步过去的 V 开头 tag 也会触发本文件——各 job 的 if 守卫会让它
-# 在 Gitea 上直接跳过，发布只在 GitHub 进行。
+# 本工作流只在 GitHub 的 Takumilove/EmbyGate 上执行：
+# 仓库如被镜像到其他平台，若对应 Actions 已启用，
+# 同步过去的 V 开头 tag 也会触发本文件——各 job 的 if 守卫会让它在非目标仓库直接跳过。
 jobs:
   test:
     name: Vet, test and stage meta assets
-    if: github.repository == 'Takumilove/Emby-In-One-Next'
+    if: github.repository == 'Takumilove/EmbyGate'
     runs-on: ubuntu-latest
     # 与 Dockerfile 的 builder 阶段同一基础镜像：发布构建与 Docker 自建产物
     # 出自同一套 Go / 工具链。SQLite 是 vendored cgo，宿主 gcc 已内置。
@@ -82,7 +81,7 @@ jobs:
             exit 1
           fi
           {
-            echo "# Emby In One Next ${TAG}"
+            echo "# EmbyGate ${TAG}"
             echo
             if [[ "$PRERELEASE" == true ]]; then
               echo "> ⚠️ **预发布版本**，供测试尝鲜；不带参数的安装脚本仍会安装最新稳定版。"
@@ -106,7 +105,7 @@ jobs:
             if [[ "$PRERELEASE" == true ]]; then
               echo "SSH 菜单的在线更新只会升级到最新稳定版；安装本预发布需用上面的命令显式指定版本，Docker 模式可用菜单 [15] 指定 ${TAG} 重建。"
             else
-              echo "已安装用户可在 SSH 菜单（\`emby-in-one-next\` 命令）中选择在线更新；Docker 部署的在线更新使用本页的 Emby-In-One-Next-docker-${VERSION}.tar.gz。"
+              echo "已安装用户可在 SSH 菜单（\`embygate\` 命令）中选择在线更新；Docker 部署的在线更新使用本页的 EmbyGate-docker-${VERSION}.tar.gz。"
             fi
             echo
             echo "---"
@@ -136,15 +135,15 @@ jobs:
           set -euo pipefail
           VERSION="v${TAG#V}"
           mkdir -p dist-meta
-          cp public/admin.html public/admin.js emby-in-one-next-cli.sh release-install.sh dist-meta/
+          cp public/admin.html public/admin.js embygate-cli.sh release-install.sh dist-meta/
           # 容器 job 的工作区属主与运行用户不一致，git archive 前先声明信任。
           # git archive 只含已提交文件，并按 .gitattributes 统一为 LF 行尾。
           git config --global --add safe.directory "${GITHUB_WORKSPACE}"
-          git archive --format=tar.gz --prefix="emby-in-one-next/" \
-            -o "dist-meta/Emby-In-One-Next-docker-${VERSION}.tar.gz" HEAD \
+          git archive --format=tar.gz --prefix="embygate/" \
+            -o "dist-meta/EmbyGate-docker-${VERSION}.tar.gz" HEAD \
             cmd internal third_party public go.mod \
             Dockerfile .dockerignore docker-compose.yml \
-            emby-in-one-next-cli.sh \
+            embygate-cli.sh \
             README.md README_EN.md Update.md LICENSE
 
       - uses: actions/upload-artifact@v4
@@ -158,7 +157,7 @@ jobs:
 
   build-binaries:
     name: Build (${{ matrix.goarch }})
-    if: github.repository == 'Takumilove/Emby-In-One-Next'
+    if: github.repository == 'Takumilove/EmbyGate'
     needs: test
     runs-on: ubuntu-latest
     container: golang:1.23-bookworm
@@ -222,13 +221,13 @@ jobs:
           set -euo pipefail
           VERSION="v${TAG#V}"
           mkdir -p dist
-          OUT="dist/Emby-In-One-Next-linux-${TARGET_ARCH}-${VERSION}"
+          OUT="dist/EmbyGate-linux-${TARGET_ARCH}-${VERSION}"
           echo "==> Building linux/${TARGET_ARCH} (GOARM=${TARGET_GOARM:-none}) with CC=${TARGET_CC}..."
           # -buildvcs=false: 容器 job 的工作区属主与运行用户不一致，版本号已由 -X 注入。
           CGO_ENABLED=1 CC="$TARGET_CC" GOARM="$TARGET_GOARM" GOOS=linux GOARCH="$TARGET_ARCH" \
             go build -trimpath -buildvcs=false -tags "netgo osusergo" \
             -ldflags "-s -w -X main.Version=${VERSION} -extldflags -static" \
-            -o "$OUT" ./cmd/emby-in-one-next
+            -o "$OUT" ./cmd/embygate
           if [[ "$TARGET_ARCH" == "amd64" ]]; then
             "./$OUT" --version
           fi
@@ -241,13 +240,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: binary-${{ matrix.goarch }}
-          path: dist/Emby-In-One-Next-linux-*
+          path: dist/EmbyGate-linux-*
           if-no-files-found: error
           retention-days: 5
 
   publish:
     name: Create GitHub release
-    if: github.repository == 'Takumilove/Emby-In-One-Next'
+    if: github.repository == 'Takumilove/EmbyGate'
     needs: [test, build-binaries]
     runs-on: ubuntu-latest
     steps:
@@ -268,7 +267,7 @@ jobs:
           mv dist-meta/* dist/
           rmdir dist-meta
           shopt -s nullglob
-          bins=(dist/Emby-In-One-Next-linux-*)
+          bins=(dist/EmbyGate-linux-*)
           if [[ ${#bins[@]} -ne 6 ]]; then
             echo "::error::期望 6 个架构二进制，实际 ${#bins[@]} 个" >&2
             ls -la dist/ >&2

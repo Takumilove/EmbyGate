@@ -86,7 +86,8 @@ func NewIDStore(dataDir string, logger *Logger, upstreamIDs ...string) (*IDStore
 		imageTagRoutes:      map[imageTagKey]string{},
 	}
 
-	dbPath := filepath.Join(dataDir, "mappings.db")
+	dbPath := filepath.Join(dataDir, "embygate.db")
+	migrateLegacyDB(dataDir, dbPath, logger)
 	db, err := openSQLite(dbPath)
 	if err != nil {
 		if logger != nil {
@@ -133,6 +134,35 @@ func NewIDStore(dataDir string, logger *Logger, upstreamIDs ...string) (*IDStore
 		logger.Infof("SQLite ID store initialized: %d primary mapping(s), %d additional instance mapping(s) loaded", len(store.virtualToOriginal), store.additionalCount())
 	}
 	return store, nil
+}
+
+// migrateLegacyDB 在打开 SQLite 前把旧版 mappings.db 及 WAL/SHM 伴生文件重命名为 embygate.db。
+func migrateLegacyDB(dataDir, targetPath string, logger *Logger) {
+	if _, err := os.Stat(targetPath); err == nil {
+		return
+	}
+	oldPath := filepath.Join(dataDir, "mappings.db")
+	if _, err := os.Stat(oldPath); err != nil {
+		return
+	}
+	if err := os.Rename(oldPath, targetPath); err != nil {
+		if logger != nil {
+			logger.Warnf("迁移旧版数据库 mappings.db 失败: %v", err)
+		}
+		return
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		oldSibling := oldPath + suffix
+		newSibling := targetPath + suffix
+		if _, err := os.Stat(oldSibling); err == nil {
+			if _, dstErr := os.Stat(newSibling); os.IsNotExist(dstErr) {
+				_ = os.Rename(oldSibling, newSibling)
+			}
+		}
+	}
+	if logger != nil {
+		logger.Infof("已迁移旧版数据库: mappings.db -> embygate.db")
+	}
 }
 
 // DB returns the underlying database handle for shared access.

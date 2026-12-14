@@ -7,7 +7,7 @@ import (
 
 func TestMigrateDatabaseToServerID(t *testing.T) {
 	tempDir := t.TempDir()
-	dbPath := filepath.Join(tempDir, "mappings.db")
+	dbPath := filepath.Join(tempDir, "embygate.db")
 
 	// 1. Manually construct an old schema database with integer server_index
 	db, err := openSQLite(dbPath)

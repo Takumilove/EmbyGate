@@ -1,4 +1,14 @@
-# Emby-In-One-Next 更新日志
+# EmbyGate 更新日志
+
+## V1.0.9
+
+发布日期：2026-12-14
+
+### 变更与调整
+- 项目正式更名为 **EmbyGate**，仓库迁移至 `Takumilove/EmbyGate`，定位为轻量级多 Emby 聚合代理网关。
+- 统一安装目录、服务名与 CLI 命令为 `/opt/embygate`、`embygate.service` 与 `embygate`（`embygate-cli.sh`），安装/升级脚本自动停止旧服务并平滑迁移 `/opt/emby-in-one-next` 与 `/opt/emby-in-one` 配置与数据，同时移除旧版 `emby-in-one-next` / `emby-in-one` 命令。
+- 数据库与日志自动迁移为 `data/embygate.db`（原 `mappings.db` 及 `-wal`/`-shm`）和 `data/embygate.log`（原 `emby-in-one-next.log` / `emby-in-one.log` 及轮转备份）。
+- 同步更新管理面板、Dockerfile、Docker Compose 示例、CI/Release 工作流与中英文文档；在致谢中保留早期上游 `ArizeSky/Emby-In-One` 来源说明。
 
 ## V1.0.8
 

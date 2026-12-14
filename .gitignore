@@ -25,10 +25,10 @@ internal/backend/data/
 logs/
 
 # ---- Build output and dependency caches ----
-/emby-in-one
-/emby-in-one.exe
-/cmd/emby-in-one/emby-in-one
-/cmd/emby-in-one/emby-in-one.exe
+/embygate
+/embygate.exe
+/cmd/embygate/embygate
+/cmd/embygate/embygate.exe
 node_modules/
 dist/
 build/

@@ -1,11 +1,11 @@
-# Emby-In-One-Next
+# EmbyGate
 
 <div align="center">
 
 A multi-Emby aggregation gateway that exposes multiple Emby servers through a single client endpoint
 
-[![Release](https://img.shields.io/github/v/release/Takumilove/Emby-In-One-Next?color=brightgreen&label=Release&logo=github)](https://github.com/Takumilove/Emby-In-One-Next/releases)
-[![Stars](https://img.shields.io/github/stars/Takumilove/Emby-In-One-Next?color=yellow&label=Stars&logo=github)](https://github.com/Takumilove/Emby-In-One-Next/stargazers)
+[![Release](https://img.shields.io/github/v/release/Takumilove/EmbyGate?color=brightgreen&label=Release&logo=github)](https://github.com/Takumilove/EmbyGate/releases)
+[![Stars](https://img.shields.io/github/stars/Takumilove/EmbyGate?color=yellow&label=Stars&logo=github)](https://github.com/Takumilove/EmbyGate/stargazers)
 [![Go Version](https://img.shields.io/badge/Go-1.23+-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](LICENSE)
@@ -19,7 +19,7 @@ A multi-Emby aggregation gateway that exposes multiple Emby servers through a si
 
 ## Background & Acknowledgements
 
-**Emby-In-One-Next** is an independently maintained fork of [ArizeSky/Emby-In-One](https://github.com/ArizeSky/Emby-In-One) (originally created by [@chen3861229](https://github.com/chen3861229)), following its own `V1.0.0+` release line. It focuses on cross-server aggregation stability, third-party Emby client routing compatibility, per-user concurrency controls, and direct/netdisk playback handling.
+**EmbyGate** (formerly `Emby-In-One-Next`) evolved independently from [ArizeSky/Emby-In-One](https://github.com/ArizeSky/Emby-In-One) (originally created by [@chen3861229](https://github.com/chen3861229)), continuing its own `V1.0.0+` release line. It focuses on being a lightweight pure proxy gateway with cross-server aggregation stability, third-party Emby client routing compatibility, per-user concurrency controls, and direct/netdisk playback handling.
 
 Thanks to [@chen3861229](https://github.com/chen3861229) for the original architecture and to [@ssabv](https://github.com/ssabv) for contributions to 302 direct stream pass-through, paged scanning, and image redirect handling. Licensed under [GPL-3.0](LICENSE).
 
@@ -34,14 +34,14 @@ Thanks to [@chen3861229](https://github.com/chen3861229) for the original archit
 - **Stream Dispatch & Paged Scanning**: Supports proxy streaming (`proxy`), client redirection (`redirect`), and netdisk/STRM 302 pass-through (`directRedirect`); supports primary/fallback `streamingUrls` per upstream; supports `pagedScan` (200 items per batch) for upstreams that reject large `Limit` queries.
 
 ### Multi-User & Access Control
-- **Isolated Sub-Users**: Create local sub-users on the gateway without adding accounts upstream. Playback progress, played flags, and favorites are persisted per user in local SQLite (`mappings.db`).
+- **Isolated Sub-Users**: Create local sub-users on the gateway without adding accounts upstream. Playback progress, played flags, and favorites are persisted per user in local SQLite (`embygate.db`).
 - **Server Grants & Library Hiding**: Restrict which upstream servers each sub-user can access. Supports a global default hidden-library baseline overlaid with per-user hidden libraries.
 - **Concurrency Limits**: Enforce per-user concurrent device limits (`max_concurrent`, default `1`, `0` for unlimited) and per-upstream `maxConcurrent` caps.
 
 ### Admin Panel & Operations
 - **Self-Hosted Web Admin**: Embedded Vue 3 + Tailwind CSS dashboard (zero external CDN dependencies) for upstream management, user permissions, home library visibility, live active-session monitoring, and kicking sessions.
-- **Interactive SSH CLI**: Manage service lifecycle, upgrades, admin credentials, sub-users, and logs via `emby-in-one-next` (or `emby-in-one`).
-- **Migration & Security Defaults**: The installer automatically migrates existing `/opt/emby-in-one` configs and data; runs as non-root (`UID 1000`) by default, hashes admin passwords with salted scrypt, and includes login rate limiting and SSRF checks.
+- **Interactive SSH CLI**: Manage service lifecycle, upgrades, admin credentials, sub-users, and logs via `embygate`.
+- **Migration & Security Defaults**: The installer automatically stops legacy services/containers and migrates `/opt/emby-in-one-next` and `/opt/emby-in-one` configs, logs, and SQLite databases; runs as non-root by default, hashes admin passwords with salted scrypt, and includes login rate limiting and SSRF checks.
 
 ### Client Compatibility
 - Tested with official Emby clients (Web, Android TV, iOS, macOS, Windows) as well as Hills Lite, Infuse, Yamby, AfuseKt, VidHub, and SenPlayer.
@@ -85,32 +85,32 @@ Thanks to [@chen3861229](https://github.com/chen3861229) for the original archit
 Supports mainstream Linux distributions (Debian, Ubuntu, CentOS, AlmaLinux, etc.):
 
 ```bash
-curl -fsSL -o release-install.sh https://raw.githubusercontent.com/Takumilove/Emby-In-One-Next/main/release-install.sh
+curl -fsSL -o release-install.sh https://raw.githubusercontent.com/Takumilove/EmbyGate/main/release-install.sh
 sudo bash release-install.sh
 ```
 
 The script automatically:
 - Detects CPU architecture (`amd64`, `arm64`, `armv7`, `mips`, `mipsle`, `riscv64`) and downloads the matching static binary;
-- Initializes `/opt/emby-in-one-next` (migrating `/opt/emby-in-one` if present);
+- Initializes `/opt/embygate` (migrating `/opt/emby-in-one-next` or `/opt/emby-in-one` configs, logs, and database if present);
 - Generates and hashes a random admin password;
-- Registers and starts `emby-in-one-next.service`;
-- Installs the `emby-in-one-next` CLI and `emby-in-one` symlink.
+- Registers and starts `embygate.service`;
+- Installs the `embygate` CLI (and removes legacy `emby-in-one-next` / `emby-in-one` commands).
 
 ### Method 2: Docker Compose
 
 1. Create directories and set ownership (container runs as UID 1000):
 ```bash
-mkdir -p /opt/emby-in-one-next/{config,data}
-chown -R 1000:1000 /opt/emby-in-one-next/config /opt/emby-in-one-next/data
-cd /opt/emby-in-one-next
+mkdir -p /opt/embygate/{config,data}
+chown -R 1000:1000 /opt/embygate/config /opt/embygate/data
+cd /opt/embygate
 ```
 
 2. Create `docker-compose.yml`:
 ```yaml
 services:
-  emby-in-one-next:
-    image: ghcr.io/takumilove/emby-in-one-next:latest
-    container_name: emby-in-one-next
+  embygate:
+    image: ghcr.io/takumilove/embygate:latest
+    container_name: embygate
     user: "1000:1000"
     ports:
       - "8096:8096"
@@ -137,10 +137,10 @@ docker compose up -d
 Requires Go 1.23+ and a C toolchain (for SQLite CGO):
 
 ```bash
-git clone https://github.com/Takumilove/Emby-In-One-Next.git
-cd Emby-In-One-Next
+git clone https://github.com/Takumilove/EmbyGate.git
+cd EmbyGate
 mkdir -p config data
-go run ./cmd/emby-in-one-next
+go run ./cmd/embygate
 ```
 
 ### Endpoints & Default Credentials
@@ -157,9 +157,7 @@ go run ./cmd/emby-in-one-next
 Run the interactive terminal menu with:
 
 ```bash
-emby-in-one-next
-# or legacy alias:
-emby-in-one
+embygate
 ```
 
 Available operations include starting/stopping/restarting the service (systemd or Docker Compose), upgrading to the latest Release, resetting admin credentials, adding/removing sub-users, tailing the last 50 log lines, and uninstalling with optional data retention.
@@ -171,11 +169,11 @@ Available operations include starting/stopping/restarting the service (systemd o
 The configuration file is located at `config/config.yaml`. Most changes saved in the Web Admin take effect without restarting.
 
 ```yaml
-# dataDir: "/opt/emby-in-one-next/data"    # Runtime data directory (top-level key)
+# dataDir: "/opt/embygate/data"    # Runtime data directory (top-level key)
 
 server:
   port: 8096
-  name: "Emby-In-One-Next"
+  name: "EmbyGate"
   # id: Auto-generated on first run; do not edit manually
   # trustProxy: true        # Set to true behind Nginx / Caddy / Cloudflare
 
@@ -227,7 +225,7 @@ upstream:
 | Role | Access Scope | Watch History & Progress |
 | :--- | :--- | :--- |
 | **Admin (`admin`)** | Access to all configured upstreams, Web Admin, and admin APIs | Synced with the upstream account |
-| **Sub-User (`user`)** | Restricted to assigned upstream servers; blocked from admin APIs | Stored locally in SQLite (`mappings.db`), isolated from upstream |
+| **Sub-User (`user`)** | Restricted to assigned upstream servers; blocked from admin APIs | Stored locally in SQLite (`embygate.db`), isolated from upstream |
 
 - **Isolated State**: Sub-user progress, played flags, and favorites are persisted locally without modifying the shared upstream account.
 - **Home Library Visibility**: The global hidden-library baseline applies to all accounts, and sub-users combine it with their own per-user hidden selections.
@@ -245,7 +243,7 @@ proxy_set_header X-Forwarded-For $remote_addr;
 ```
 
 ### Logs
-- Logs are written to `data/emby-in-one-next.log` (10 MB per file, 3 rotated backups).
+- Logs are written to `data/embygate.log` (10 MB per file, 3 rotated backups; legacy logs are automatically migrated on startup).
 - Tail logs via SSH menu option `10` or download/clear them in the Web Admin "System Logs" tab.
 
 ### Windows Hills Lite `401` (`load fail`) in Direct/Redirect Mode
@@ -274,8 +272,8 @@ You can work around this with an 8-line `mpv` Lua hook that clears `http-header-
 ## Project Layout
 
 ```text
-Emby-In-One-Next/
-├── cmd/emby-in-one-next/                   # Application entrypoint
+EmbyGate/
+├── cmd/embygate/                           # Application entrypoint
 ├── internal/backend/                       # Core gateway implementation
 │   ├── routes.go                           # Route registration and path normalization
 │   ├── media.go                            # Aggregation, deduplication, and metadata priority
@@ -297,7 +295,7 @@ Emby-In-One-Next/
 ├── docker-compose.yml                      # Docker Compose configuration
 ├── install.sh                              # Source build installer
 ├── release-install.sh                      # Precompiled binary installer
-└── emby-in-one-next-cli.sh                 # Interactive SSH management menu
+└── embygate-cli.sh                         # Interactive SSH management menu
 ```
 
 ---
@@ -308,7 +306,7 @@ See [Update.md](Update.md) for the full release history.
 
 ## Star History
 
-[![Star History Chart](https://api.star-history.com/svg?repos=Takumilove/Emby-In-One-Next&type=Date)](https://star-history.com/#Takumilove/Emby-In-One-Next&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=Takumilove/EmbyGate&type=Date)](https://star-history.com/#Takumilove/EmbyGate&Date)
 
 ## Disclaimer
 

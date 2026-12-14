@@ -59,14 +59,9 @@ func NewLogger(cfg LogConfig) *Logger {
 	}
 	_ = os.MkdirAll(dataDir, 0o755)
 
-	// 默认日志文件名为 emby-in-one-next.log；若旧版 emby-in-one.log 存在且新文件不存在，则兼容沿用
-	filePath := filepath.Join(dataDir, "emby-in-one-next.log")
-	if _, err := os.Stat(filePath); os.IsNotExist(err) {
-		oldPath := filepath.Join(dataDir, "emby-in-one.log")
-		if _, oldErr := os.Stat(oldPath); oldErr == nil {
-			filePath = oldPath
-		}
-	}
+	// 日志文件统一为 embygate.log；首次启动若存在旧版日志则重命名迁移
+	filePath := filepath.Join(dataDir, "embygate.log")
+	migrateLegacyLogs(dataDir, filePath)
 
 	maxBuffer := cfg.MaxBuffer
 	if maxBuffer <= 0 {
@@ -80,6 +75,32 @@ func NewLogger(cfg LogConfig) *Logger {
 		filePath:     filePath,
 		file:         newRotatingFile(filePath, logMaxSize(cfg), logKeepFiles(cfg)),
 		buffer:       make([]LogEntry, 0, maxBuffer),
+	}
+}
+
+// migrateLegacyLogs 将旧版日志文件及轮转备份重命名为 embygate.log。
+func migrateLegacyLogs(dataDir, targetPath string) {
+	if _, err := os.Stat(targetPath); err == nil {
+		return
+	}
+	for _, oldName := range []string{"emby-in-one-next.log", "emby-in-one.log"} {
+		oldPath := filepath.Join(dataDir, oldName)
+		if _, err := os.Stat(oldPath); err != nil {
+			continue
+		}
+		if err := os.Rename(oldPath, targetPath); err != nil {
+			continue
+		}
+		for i := 1; i <= 10; i++ {
+			oldBackup := fmt.Sprintf("%s.%d", oldPath, i)
+			newBackup := fmt.Sprintf("%s.%d", targetPath, i)
+			if _, err := os.Stat(oldBackup); err == nil {
+				if _, dstErr := os.Stat(newBackup); os.IsNotExist(dstErr) {
+					_ = os.Rename(oldBackup, newBackup)
+				}
+			}
+		}
+		return
 	}
 }
 

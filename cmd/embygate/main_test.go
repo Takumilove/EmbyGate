@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"emby-in-one-next/internal/backend"
+	"embygate/internal/backend"
 )
 
 var configPasswordPattern = regexp.MustCompile(`(?m)^  password: '([^']*(?:''[^']*)*)'$`)
@@ -61,7 +61,7 @@ func TestHelperProcessResetPassword(t *testing.T) {
 	if os.Getenv("GO_WANT_HELPER_PROCESS") != "1" {
 		return
 	}
-	args := []string{"emby-in-one-next"}
+	args := []string{"embygate"}
 	sep := -1
 	for i, arg := range os.Args {
 		if arg == "--" {

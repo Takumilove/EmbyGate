@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"emby-in-one-next/internal/backend"
+	"embygate/internal/backend"
 )
 
 // Version is set at build time via -ldflags "-X main.Version=..."
@@ -44,7 +44,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-const resetPasswordUsage = "usage: emby-in-one --reset-password <new-password|-> [--force]\n"
+const resetPasswordUsage = "usage: embygate --reset-password <new-password|-> [--force]\n"
 
 // runResetPassword parses the reset command. A password of "-" is read from stdin, which
 // keeps it out of the process list and out of the shell history.
@@ -99,7 +99,7 @@ func ensureServiceStopped(cfg backend.Config, force bool) error {
 		return nil // nothing listening on the configured port
 	}
 	_ = conn.Close()
-	return fmt.Errorf("emby-in-one-next is still running on %s; stop it first (systemctl stop emby-in-one-next) or pass --force", address)
+	return fmt.Errorf("embygate is still running on %s; stop it first (systemctl stop embygate) or pass --force", address)
 }
 
 func resetPassword(newPassword string, force bool, stdout io.Writer) error {

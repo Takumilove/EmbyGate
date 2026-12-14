@@ -186,7 +186,7 @@ func (a *App) Run() error {
 		_ = server.Shutdown(ctx)
 	}()
 
-	a.Logger.Infof("Go Emby-in-One listening on port %d", cfg.Server.Port)
+	a.Logger.Infof("EmbyGate listening on port %d", cfg.Server.Port)
 	err := server.ListenAndServe()
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil

@@ -1,11 +1,11 @@
-# Emby-In-One-Next
+# EmbyGate
 
 <div align="center">
 
 多 Emby 服务器聚合代理网关，将多个 Emby 实例合并为单一客户端入口
 
-[![Release](https://img.shields.io/github/v/release/Takumilove/Emby-In-One-Next?color=brightgreen&label=Release&logo=github)](https://github.com/Takumilove/Emby-In-One-Next/releases)
-[![Stars](https://img.shields.io/github/stars/Takumilove/Emby-In-One-Next?color=yellow&label=Stars&logo=github)](https://github.com/Takumilove/Emby-In-One-Next/stargazers)
+[![Release](https://img.shields.io/github/v/release/Takumilove/EmbyGate?color=brightgreen&label=Release&logo=github)](https://github.com/Takumilove/EmbyGate/releases)
+[![Stars](https://img.shields.io/github/stars/Takumilove/EmbyGate?color=yellow&label=Stars&logo=github)](https://github.com/Takumilove/EmbyGate/stargazers)
 [![Go Version](https://img.shields.io/badge/Go-1.23+-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](LICENSE)
@@ -19,7 +19,7 @@
 
 ## 背景与致谢
 
-**Emby-In-One-Next** 基于 [ArizeSky/Emby-In-One](https://github.com/ArizeSky/Emby-In-One)（原作者 [@chen3861229](https://github.com/chen3861229)）独立维护与演化，确立了独立的 `V1.0.0+` 版本线。项目重点放在多服聚合稳定性、第三方客户端路由兼容、多用户并发限制以及网盘/直连场景下的播放体验。
+**EmbyGate**（原 `Emby-In-One-Next`）早期基于 [ArizeSky/Emby-In-One](https://github.com/ArizeSky/Emby-In-One)（原作者 [@chen3861229](https://github.com/chen3861229)）独立维护与演化，延续独立的 `V1.0.0+` 版本线。项目定位为轻量化多服聚合代理网关，重点放在跨服聚合稳定性、第三方客户端路由兼容、多用户并发控制与运维监控，以及网盘/直连场景下的播放体验。
 
 感谢原作者 [@chen3861229](https://github.com/chen3861229) 的初始架构实现，也感谢 [@ssabv](https://github.com/ssabv) 在 302 直链透传、分页拉取和图片重定向上的贡献。本项目遵循 [GPL-3.0](LICENSE) 协议开源。
 
@@ -34,14 +34,14 @@
 - **流媒体调度与分页扫描**：支持代理转发（`proxy`）、直连重定向（`redirect`）以及网盘/STRM 场景的 302 透传（`directRedirect`）；支持配置主备多条推流线路；对限制单次查询条数的上游可开启分页扫描（`pagedScan`，每批 200 条）。
 
 ### 多用户与权限控制
-- **本地普通用户与独立进度**：无需在上游开子账号，网关层即可创建普通用户，通过本地 SQLite（`mappings.db`）独立记录播放进度、已播放状态与收藏，与上游公用账号互不干扰。
+- **本地普通用户与独立进度**：无需在上游开子账号，网关层即可创建普通用户，通过本地 SQLite（`embygate.db`）独立记录播放进度、已播放状态与收藏，与上游公用账号互不干扰。
 - **节点授权与首页库隐藏**：可限制每位普通用户允许访问的上游服务器；支持配置「全局首页隐藏库」作为默认基准，并与用户个人隐藏设置自动叠加。
 - **并发限制**：支持单用户并发播放设备数限制（`max_concurrent`，默认 1，设为 0 不限）以及单上游节点最大并发数控制（`maxConcurrent`）。
 
 ### 管理面板与运维
 - **自托管 Web 管理面板**：内置 Vue 3 + Tailwind CSS 管理后台（无外部 CDN 依赖），提供节点管理、用户授权、全局/个人首页库隐藏、实时在线播放会话监控与强制下线功能。
 - **交互式 SSH 管理脚本**：支持服务启停、在线升级、密码重置、普通用户增删与实时日志查看。
-- **平滑迁移与安全默认值**：一键脚本自动检测并迁移旧版 `/opt/emby-in-one` 配置与数据；默认以非 root 用户（UID 1000）运行，管理员密码采用加盐 scrypt 存储，内置登录限速与 SSRF 检查。
+- **平滑迁移与安全默认值**：一键脚本自动检测并迁移旧版 `/opt/emby-in-one-next` 与 `/opt/emby-in-one` 配置、日志及数据库；默认以非 root 用户运行，管理员密码采用加盐 scrypt 存储，内置登录限速与 SSRF 检查。
 
 ### 客户端兼容
 - 兼容 Emby 官方客户端（Web / Android TV / iOS / macOS / Windows）及 Hills Lite、Infuse、Yamby、AfuseKt、VidHub、SenPlayer 等第三方客户端。
@@ -85,32 +85,32 @@
 适用于主流 Linux 发行版（Debian、Ubuntu、CentOS、AlmaLinux 等）：
 
 ```bash
-curl -fsSL -o release-install.sh https://raw.githubusercontent.com/Takumilove/Emby-In-One-Next/main/release-install.sh
+curl -fsSL -o release-install.sh https://raw.githubusercontent.com/Takumilove/EmbyGate/main/release-install.sh
 sudo bash release-install.sh
 ```
 
 脚本会自动完成以下操作：
 - 识别 CPU 架构（`amd64` / `arm64` / `armv7` / `mips` / `mipsle` / `riscv64`）并下载最新 Release 静态二进制；
-- 初始化 `/opt/emby-in-one-next`（若存在旧版 `/opt/emby-in-one` 则自动迁移配置与数据）；
+- 初始化 `/opt/embygate`（若存在旧版 `/opt/emby-in-one-next` 或 `/opt/emby-in-one` 则自动停止旧服务并平滑迁移配置、日志与数据库）；
 - 生成随机管理员密码并加密写入配置；
-- 注册 `emby-in-one-next.service` 开机自启；
-- 安装 `emby-in-one-next` 命令（并保留 `emby-in-one` 软链接）。
+- 注册 `embygate.service` 开机自启；
+- 安装 `embygate` 命令（迁移时会自动清理旧版 `emby-in-one-next` / `emby-in-one` 命令）。
 
 ### 方式二：Docker Compose
 
 1. 创建目录并授权（容器默认以 UID 1000 运行）：
 ```bash
-mkdir -p /opt/emby-in-one-next/{config,data}
-chown -R 1000:1000 /opt/emby-in-one-next/config /opt/emby-in-one-next/data
-cd /opt/emby-in-one-next
+mkdir -p /opt/embygate/{config,data}
+chown -R 1000:1000 /opt/embygate/config /opt/embygate/data
+cd /opt/embygate
 ```
 
 2. 创建 `docker-compose.yml`：
 ```yaml
 services:
-  emby-in-one-next:
-    image: ghcr.io/takumilove/emby-in-one-next:latest
-    container_name: emby-in-one-next
+  embygate:
+    image: ghcr.io/takumilove/embygate:latest
+    container_name: embygate
     user: "1000:1000"
     ports:
       - "8096:8096"
@@ -137,10 +137,10 @@ docker compose up -d
 需要 Go 1.23+ 与 C 编译工具链（用于编译内置 SQLite CGO）：
 
 ```bash
-git clone https://github.com/Takumilove/Emby-In-One-Next.git
-cd Emby-In-One-Next
+git clone https://github.com/Takumilove/EmbyGate.git
+cd EmbyGate
 mkdir -p config data
-go run ./cmd/emby-in-one-next
+go run ./cmd/embygate
 ```
 
 ### 访问入口
@@ -157,9 +157,7 @@ go run ./cmd/emby-in-one-next
 在终端运行以下命令打开交互式管理菜单：
 
 ```bash
-emby-in-one-next
-# 或使用兼容别名
-emby-in-one
+embygate
 ```
 
 常用菜单项覆盖：
@@ -177,11 +175,11 @@ emby-in-one
 配置文件默认位于 `config/config.yaml`，在 Web 管理后台修改绝大多数选项会立即生效，无需重启进程。
 
 ```yaml
-# dataDir: "/opt/emby-in-one-next/data"    # 运行时数据目录（顶层键）
+# dataDir: "/opt/embygate/data"    # 运行时数据目录（顶层键）
 
 server:
   port: 8096
-  name: "Emby-In-One-Next"
+  name: "EmbyGate"
   # id: 首次启动自动生成，请勿手动修改
   # trustProxy: true        # 经 Nginx / Caddy / Cloudflare 等反代访问时需设为 true
 
@@ -233,7 +231,7 @@ upstream:
 | 角色 | 权限范围 | 观看历史与进度 |
 | :--- | :--- | :--- |
 | **管理员 (`admin`)** | 访问全部已配置节点、访问管理后台与管理 API | 与上游账号保持同步 |
-| **普通用户 (`user`)** | 仅可访问管理员分配的指定服务器；禁止访问管理接口 | 保存在本地 SQLite (`mappings.db`)，与上游账号隔离 |
+| **普通用户 (`user`)** | 仅可访问管理员分配的指定服务器；禁止访问管理接口 | 保存在本地 SQLite (`embygate.db`)，与上游账号隔离 |
 
 - **进度与状态隔离**：普通用户的观看进度、已播放标记、个人收藏在本地数据库持久化，不覆盖上游公用账号。
 - **首页库可见性**：管理后台设置的「全局首页隐藏库」对全部账号生效，普通用户还可在其上叠加个人隐藏库配置。
@@ -251,7 +249,7 @@ proxy_set_header X-Forwarded-For $remote_addr;
 ```
 
 ### 日志文件
-- 日志默认写入 `data/emby-in-one-next.log`（单文件 10MB，自动保留 3 份轮转备份）。
+- 日志默认写入 `data/embygate.log`（单文件 10MB，自动保留 3 份轮转备份；首次启动若存在旧版日志会自动迁移）。
 - 可通过 SSH 菜单选项 `10` 查看实时日志，或在 Web 管理面板「系统日志」页下载/清空。
 
 ### Windows 端 Hills Lite 直连播放报 401 (`load fail`)
@@ -280,8 +278,8 @@ proxy_set_header X-Forwarded-For $remote_addr;
 ## 项目结构
 
 ```text
-Emby-In-One-Next/
-├── cmd/emby-in-one-next/                   # 程序主入口
+EmbyGate/
+├── cmd/embygate/                           # 程序主入口
 ├── internal/backend/                       # 核心网关实现
 │   ├── routes.go                           # 路由注册与大小写规范化
 │   ├── media.go                            # 媒体汇聚、去重与元数据择优
@@ -303,7 +301,7 @@ Emby-In-One-Next/
 ├── docker-compose.yml                      # Docker Compose 示例配置
 ├── install.sh                              # 源码编译安装脚本
 ├── release-install.sh                      # 预编译二进制一键部署脚本
-└── emby-in-one-next-cli.sh                 # 交互式 SSH 管理菜单脚本
+└── embygate-cli.sh                         # 交互式 SSH 管理菜单脚本
 ```
 
 ---
@@ -314,7 +312,7 @@ Emby-In-One-Next/
 
 ## Star 历史
 
-[![Star History Chart](https://api.star-history.com/svg?repos=Takumilove/Emby-In-One-Next&type=Date)](https://star-history.com/#Takumilove/Emby-In-One-Next&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=Takumilove/EmbyGate&type=Date)](https://star-history.com/#Takumilove/EmbyGate&Date)
 
 ## 免责声明
 
