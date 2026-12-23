@@ -34,6 +34,8 @@ var errBatchQueryNotTranslatable = errors.New("batch query is not translatable f
 func (a *App) registerMediaRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /Users/{userId}/Items", a.withContext(a.requireAuth(a.handleUserItems)))
 	mux.HandleFunc("GET /Items", a.withContext(a.requireAuth(a.handleItemsCollection)))
+	mux.HandleFunc("GET /Items/Counts", a.withContext(a.requireAuth(a.handleItemsCounts)))
+	mux.HandleFunc("GET /Users/{userId}/Items/Counts", a.withContext(a.requireAuth(a.handleItemsCounts))) // 兼容带 userId 的媒体数量统计
 	mux.HandleFunc("GET /Users/{userId}/Items/Resume", a.withContext(a.requireAuth(a.handleUserItemsResume)))
 	mux.HandleFunc("GET /Items/Resume", a.withContext(a.requireAuth(a.handleUserItemsResume)))
 	mux.HandleFunc("GET /Users/{userId}/Items/Latest", a.withContext(a.requireAuth(a.handleUserItemsLatest)))

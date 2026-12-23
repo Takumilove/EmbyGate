@@ -72,6 +72,84 @@ func (a *App) handleItemsCollection(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, merged)
 }
 
+var defaultItemCountKeys = []string{
+	"MovieCount",
+	"SeriesCount",
+	"EpisodeCount",
+	"ArtistCount",
+	"ProgramCount",
+	"TrailerCount",
+	"SongCount",
+	"AlbumCount",
+	"MusicVideoCount",
+	"BoxSetCount",
+	"BookCount",
+	"ItemCount",
+}
+
+func emptyItemCounts() map[string]int {
+	totals := make(map[string]int, len(defaultItemCountKeys))
+	for _, key := range defaultItemCountKeys {
+		totals[key] = 0
+	}
+	return totals
+}
+
+// handleItemsCounts 聚合当前用户有权限的各在线上游 /Items/Counts 统计结果，避免被 GET /Items/{itemId} 误判为 404。
+func (a *App) handleItemsCounts(w http.ResponseWriter, r *http.Request) {
+	reqCtx := requestContextFrom(r.Context())
+	clients := a.allowedClients(reqCtx)
+	if len(clients) == 0 {
+		writeJSON(w, http.StatusOK, emptyItemCounts())
+		return
+	}
+
+	baseQuery := cloneValues(r.URL.Query())
+	baseQuery.Del("userId")
+	baseQuery.Del("userid")
+
+	type countResult struct {
+		data map[string]any
+		ok   bool
+	}
+	results := fanOutClients(clients, func(c *UpstreamClient) countResult {
+		instQuery := cloneValues(baseQuery)
+		if userID := c.clientUserID(); userID != "" {
+			instQuery.Set("UserId", userID)
+		} else {
+			instQuery.Del("UserId")
+		}
+		payload, err := c.RequestJSON(r.Context(), reqCtx, a.Identity, http.MethodGet, "/Items/Counts", instQuery, nil)
+		if err != nil {
+			return countResult{}
+		}
+		data, ok := payload.(map[string]any)
+		if !ok {
+			return countResult{}
+		}
+		return countResult{data: data, ok: true}
+	})
+
+	totals := emptyItemCounts()
+	succeeded := 0
+	for _, res := range results {
+		if !res.ok {
+			continue
+		}
+		succeeded++
+		for key, raw := range res.data {
+			if n, ok := numericInt(raw); ok {
+				totals[key] += n
+			}
+		}
+	}
+	if succeeded == 0 {
+		writeJSON(w, http.StatusBadGateway, map[string]any{"message": "Upstream request failed"})
+		return
+	}
+	writeJSON(w, http.StatusOK, totals)
+}
+
 func (a *App) handleUserItems(w http.ResponseWriter, r *http.Request) {
 	query := cloneValues(r.URL.Query())
 	parentID := firstQueryValue(query, "ParentId", "parentId", "parentid")

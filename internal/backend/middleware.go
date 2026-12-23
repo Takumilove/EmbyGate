@@ -157,6 +157,7 @@ var canonicalPathSegments = map[string]string{
 	"configuration":             "Configuration",
 	"policy":                    "Policy",
 	"items":                     "Items",
+	"counts":                    "Counts",
 	"resume":                    "Resume",
 	"latest":                    "Latest",
 	"similar":                   "Similar",
