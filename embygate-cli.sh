@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 
 # ╔══════════════════════════════════════╗
-# ║       EmbyGate 管理菜单 V1.0.9        ║
+# ║       EmbyGate 管理菜单 V1.0.10       ║
 # ╚══════════════════════════════════════╝
 
 PROJECT_DIR="/opt/embygate"
-VERSION="1.0.9"
+VERSION="1.0.10"
 SERVICE_NAME="embygate"
 GITHUB_REPO="Takumilove/EmbyGate"
 

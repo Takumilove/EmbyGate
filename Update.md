@@ -1,5 +1,12 @@
 # EmbyGate 更新日志
 
+## V1.0.10
+
+发布日期：2026-12-23
+
+### 改进与修复
+- JSON 响应补充精确 `Content-Length` 与可选 `gzip` 压缩：`writeJSON` 改为先序列化并写入 `Content-Length`（告别 `Transfer-Encoding: chunked`），改善 HTTP/1.1 长连接复用；体积不小于 1KB 且客户端支持 `gzip` 时启用池化压缩并追加 `Vary: Accept-Encoding`，音视频流、图片与直传代理不受影响。
+
 ## V1.0.9
 
 发布日期：2026-12-14
